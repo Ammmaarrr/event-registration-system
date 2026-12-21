@@ -68,9 +68,8 @@ Evaluated for CLO-3 (P5), GA-4 &nbsp;|&nbsp; Java 17, Maven 3.9, JUnit 5, PMD 7,
 <p>I worked on a separate branch for each feature and merged each one into <code>main</code> with a merge commit. The red, green and refactor steps are three separate commits.</p>
 {{img:screenshots/08-git-branches.png|Figure 8. Branch and commit history.}}
 
-<div class="note"><b>Pipeline screenshot:</b> the repository is public and every branch is pushed. Add a screenshot of the green run from the repository's Actions tab below once it has run. I have not drawn a fake pipeline screenshot.<br><br>
-GitHub repository: <b>https://github.com/Ammmaarrr/event-registration-system</b><br>
-Pipeline screenshot: (insert from the Actions tab)</div>
+<p>The repository is public at <b>https://github.com/Ammmaarrr/event-registration-system</b> and all four feature branches are pushed. The workflow ran on the push to <code>main</code> and passed: it built the project, ran the 15 tests, ran PMD, and uploaded the test reports and the jar (2 artifacts, 38 seconds in total). The two warnings are GitHub notices that the action versions I pinned (<code>checkout@v4</code>, <code>setup-java@v4</code>) are due to be upgraded. They do not affect the result.</p>
+{{img:screenshots/09-github-actions-run.png|Figure 9. GitHub Actions run for "Java CI with Maven": status Success, 2 artifacts.}}
 
 <h2>8. Limits and next steps</h2>
 <p>Everything is held in memory, so a restart loses the registrations. A real deployment would put <code>RecordBook</code> behind a database and keep the same lock-per-session idea (or use a conditional update in SQL). The queue is also in-process, so two server instances would not share it.</p>
