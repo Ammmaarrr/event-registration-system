@@ -1,0 +1,25 @@
+=== Event Registration: concurrent processing demo ===
+Seats: S1=10, S2=5, S3=8 | producers=4, consumers=4, requests=90 (30 participants x 3 sessions)
+
+  consumer-2     P2    -> S1   : CONFIRMED
+  consumer-1     P1    -> S1   : CONFIRMED
+  consumer-4     P4    -> S2   : CONFIRMED
+  consumer-3     P4    -> S1   : CONFIRMED
+  consumer-4     P4    -> S3   : CONFIRMED
+  consumer-1     P1    -> S2   : CONFIRMED
+  consumer-3     P1    -> S3   : CONFIRMED
+  consumer-1     P2    -> S2   : CONFIRMED
+  consumer-4     P3    -> S1   : CONFIRMED
+  consumer-2     P3    -> S2   : CONFIRMED
+  consumer-1     P3    -> S3   : CONFIRMED
+  consumer-4     P6    -> S1   : CONFIRMED
+  consumer-3     P2    -> S3   : CONFIRMED
+  consumer-2     P6    -> S2   : CONFIRMED
+  ... (remaining trace lines omitted)
+
+=== Result per session ===
+S1 Clean Code   capacity=10  confirmed=10  rejected(full)=20  records=10  OK
+S2 Concurrency  capacity= 5  confirmed= 5  rejected(full)=25  records= 5  OK
+S3 CI/CD        capacity= 8  confirmed= 8  rejected(full)=22  records= 8  OK
+
+Total registration records written: 23
