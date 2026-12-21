@@ -44,7 +44,7 @@ public class Session {
             if (attendees.contains(participantId)) {
                 return ReservationStatus.DUPLICATE;
             }
-            if (attendees.size() >= capacity) {
+            if (isFull()) {
                 return ReservationStatus.FULL;
             }
             attendees.add(participantId);
@@ -52,6 +52,10 @@ public class Session {
         } finally {
             lock.unlock();
         }
+    }
+
+    private boolean isFull() {
+        return attendees.size() >= capacity;
     }
 
     public int seatsTaken() {
