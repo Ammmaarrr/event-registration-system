@@ -1,0 +1,19 @@
+*   aadef86 Merge feature/ci-and-quality
+|\  
+| * 1a9e0db docs: add test, demo and PMD evidence logs and screenshots
+|/  
+*   64a542d Merge feature/async-processing
+|\  
+| * e92ed1d feat: producer-consumer RegistrationProcessor with CompletableFuture results, concurrency tests and demo app
+|/  
+*   18beaaa Merge feature/registration-service
+|\  
+| * 91be6db feat: registration service, session manager and record book modules with tests
+|/  
+*   8a1b34f Merge feature/session-capacity (TDD red-green-refactor)
+|\  
+| * 1f0983f refactor: extract isFull() from Session.reserve, tests stay green
+| * 2249baa feat(green): lock-protected Session enforces capacity and rejects duplicates
+| * ac3b3fa test(red): session capacity, duplicate and validation tests against a stub Session
+|/  
+* c6b3770 chore: bootstrap Maven project with validated Participant model

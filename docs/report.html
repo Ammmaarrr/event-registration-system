@@ -1,0 +1,76 @@
+<h1>Q1: Event Registration System</h1>
+<div class="meta">Student Name: ____________ &nbsp;|&nbsp; Reg. Number: ____________ &nbsp;|&nbsp; Section/Program: ____________<br>
+Evaluated for CLO-3 (P5), GA-4 &nbsp;|&nbsp; Java 17, Maven 3.9, JUnit 5, PMD 7, GitHub Actions</div>
+
+<h2>1. What I built</h2>
+<p>The system lets many participants register for conference sessions at the same moment without ever putting more people in a session than it has seats. It is a small Maven project with five packages. Each package does one job and talks to the others through a few public methods.</p>
+<table>
+<tr><th>Package</th><th>Job</th><th>Depends on</th></tr>
+<tr><td><code>participant</code></td><td>The <code>Participant</code> record. It rejects a blank id, a blank name or a bad email when it is created.</td><td>nothing</td></tr>
+<tr><td><code>session</code></td><td><code>Session</code> holds the seats and the attendee set. <code>SessionManager</code> looks sessions up by id.</td><td>nothing</td></tr>
+<tr><td><code>records</code></td><td><code>RecordBook</code> keeps an append-only list of confirmed registrations with an id and timestamp.</td><td>nothing</td></tr>
+<tr><td><code>registration</code></td><td><code>RegistrationService</code> applies the rule: find the session, try to reserve a seat, write a record if it worked.</td><td>session, records, participant</td></tr>
+<tr><td><code>processing</code></td><td><code>RegistrationProcessor</code> is the producer-consumer front end with a queue and a worker pool.</td><td>registration</td></tr>
+</table>
+<p>The three lower packages know nothing about each other. Only <code>registration</code> joins them, and only <code>processing</code> knows about threads. That keeps cohesion high (each class has one reason to change) and coupling low (a session never touches the record book). It also made testing easy, because <code>Session</code> can be tested alone with no threads at all.</p>
+
+<h2>2. Concurrency design</h2>
+<h3>Producer-consumer</h3>
+<p>Producers call <code>processor.submit(participant, sessionId)</code>. That puts a request on a bounded <code>LinkedBlockingQueue</code> (capacity set by the caller) and returns a <code>CompletableFuture&lt;RegistrationResult&gt;</code> straight away. A fixed thread pool of consumer threads, created with <code>Executors.newFixedThreadPool</code>, loops on <code>queue.take()</code>, runs the request through <code>RegistrationService</code> and completes the future. If the queue is full, <code>put()</code> blocks the producer, so a burst of requests slows the producers down instead of eating memory. To shut down, <code>close()</code> puts one poison-pill request per consumer on the queue, so everything queued earlier is still processed.</p>
+<h3>Asynchronous results</h3>
+<p>Callers never wait inside <code>submit</code>. They chain on the future, for example <code>.thenApplyAsync(r -&gt; "receipt:" + r.participantId())</code>, or wait for a whole batch with <code>CompletableFuture.allOf(...)</code>. If the service throws, the consumer calls <code>completeExceptionally</code> so the caller sees the failure and the worker thread stays alive.</p>
+<h3>Preventing overbooking</h3>
+<p>Two threads asking for the last seat is the classic race. <code>Session.reserve</code> takes a <code>ReentrantLock</code> and, while holding it, checks for a duplicate, checks the seat count and adds the attendee. Because the check and the update are one critical section, the last seat can only go to one thread. A single lock per session also means sessions never block each other.</p>
+{{code:../src/main/java/com/university/event/session/Session.java}}
+
+<h2>3. Test-driven development: red, green, refactor</h2>
+<p>I developed the session-capacity feature in three separate commits on the branch <code>feature/session-capacity</code>, and the logs below are real output from each step.</p>
+<p><b>Red.</b> I wrote <code>SessionTest</code> first (reserve while space remains, reject a duplicate, reject when full, reject a non-positive capacity) and a <code>Session</code> stub that always answered <code>RESERVED</code>. Four of the seven tests failed, as they should.</p>
+{{img:screenshots/01-tdd-red.png|Figure 1. Red: four SessionTest cases fail against the stub.}}
+<p><b>Green.</b> I replaced the stub with the lock-based implementation. All seven tests passed.</p>
+{{img:screenshots/02-tdd-green.png|Figure 2. Green: 7 tests, 0 failures.}}
+<p><b>Refactor.</b> I pulled the capacity comparison out into a private <code>isFull()</code> method so <code>reserve</code> reads as a list of business rules. Behaviour did not change and the tests stayed green.</p>
+{{img:screenshots/03-tdd-refactor.png|Figure 3. Refactor: tests still pass.}}
+
+<h2>4. JUnit tests and results</h2>
+<table>
+<tr><th>Class</th><th>Tests</th><th>What it checks</th></tr>
+<tr><td>ParticipantTest</td><td>3</td><td>valid participant, blank id, malformed email</td></tr>
+<tr><td>SessionTest</td><td>4</td><td>reserve, duplicate, capacity limit, invalid capacity</td></tr>
+<tr><td>RegistrationServiceTest</td><td>5</td><td><b>valid registration</b>, <b>duplicate registration</b>, <b>capacity limit</b>, unknown session, same person in two sessions</td></tr>
+<tr><td>RegistrationProcessorTest</td><td>3</td><td>300 requests from 6 producer threads into 20 seats gives exactly 20 confirmed; 40 simultaneous duplicate requests give 1 confirmed and 39 duplicates; futures can be chained</td></tr>
+</table>
+<p>The full suite is 15 tests with no failures.</p>
+{{img:screenshots/04-full-test-run.png|Figure 4. mvn clean verify: 15 tests pass and the jar is built.}}
+
+<h2>5. Demonstration of concurrent processing</h2>
+<p>The demo (<code>EventRegistrationApp</code>) starts 4 producer threads and 4 consumer threads. 30 participants each ask for all three sessions, which is 90 requests for 23 seats in total (S1 has 10, S2 has 5, S3 has 8). The trace lines show different consumer threads handling requests for the same session at the same time. The summary shows every session filled exactly to capacity and the record book holding 23 entries.</p>
+{{img:screenshots/05-concurrent-demo.png|Figure 5. Concurrent demo: no session is overbooked.}}
+
+<h2>6. Code quality</h2>
+<p>SonarQube needs a running server, which I did not have in the lab, so I used PMD 7 through the Maven plugin instead. I wrote <code>pmd-ruleset.xml</code> to include the best-practices, error-prone, multithreading, design and code-style categories, which is a much wider net than the plugin's default rules. I turned off a few rules I consider noise for this project (<code>DoNotUseThreads</code> is aimed at J2EE web apps, and the "could be final" rules only add clutter).</p>
+{{img:screenshots/06-pmd-before.png|Figure 6. PMD before: 15 findings.}}
+<table>
+<tr><th>Finding</th><th>Fix</th></tr>
+<tr><td>ShortClassName (<code>Main</code>)</td><td>Renamed to <code>EventRegistrationApp</code> and updated the jar manifest.</td></tr>
+<tr><td>SignatureDeclareThrowsException</td><td><code>main</code> now declares <code>InterruptedException, ExecutionException, TimeoutException</code>.</td></tr>
+<tr><td>AvoidLiteralsInIfCondition</td><td>The magic number 14 became the constant <code>MAX_TRACE_LINES</code>.</td></tr>
+<tr><td>AvoidUsingVolatile</td><td>The trace hook is now an <code>AtomicReference</code>.</td></tr>
+<tr><td>AvoidCatchingGenericException</td><td>Kept on purpose. A worker thread must survive a bad request and report the error through the future. The suppression carries a comment saying why.</td></tr>
+<tr><td>SystemPrintln (9 hits)</td><td>Suppressed on the demo class only, because printing to the console is what the demo is for.</td></tr>
+</table>
+{{img:screenshots/07-pmd-after.png|Figure 7. PMD after: 0 findings.}}
+
+<h2>7. Build automation, CI/CD and version control</h2>
+<p>The <code>pom.xml</code> pins the compiler plugin (release 17), Surefire (runs the JUnit 5 tests during <code>test</code>) and the jar plugin (sets the main class so the jar runs with <code>java -jar</code>). <code>mvn clean verify</code> therefore compiles, tests and packages in one command.</p>
+<p>The workflow in <code>.github/workflows/maven.yml</code> runs on every push to any branch and on pull requests to <code>main</code>. It checks out the code, installs JDK 17, runs <code>mvn -B clean verify</code> and <code>mvn -B pmd:check</code>, and uploads the test reports and the jar as artifacts.</p>
+{{code:../.github/workflows/maven.yml}}
+<p>I worked on a separate branch for each feature and merged each one into <code>main</code> with a merge commit. The red, green and refactor steps are three separate commits.</p>
+{{img:screenshots/08-git-branches.png|Figure 8. Branch and commit history.}}
+
+<div class="note"><b>Still to do on your side:</b> I could not create the GitHub repository or run the workflow from here. After you push (<code>git remote add origin &lt;url&gt;</code>, then <code>git push -u origin --all</code>), paste the repository link below and add a screenshot of the green run from the repository's Actions tab. I have not drawn a fake pipeline screenshot.<br><br>
+GitHub repository: ______________________________<br>
+Pipeline screenshot: (insert from the Actions tab)</div>
+
+<h2>8. Limits and next steps</h2>
+<p>Everything is held in memory, so a restart loses the registrations. A real deployment would put <code>RecordBook</code> behind a database and keep the same lock-per-session idea (or use a conditional update in SQL). The queue is also in-process, so two server instances would not share it.</p>
