@@ -16,3 +16,5 @@ java -jar target/event-registration-1.0.0.jar   # concurrent demo
 mvn pmd:check          # static analysis (pmd-ruleset.xml)
 ```
 CI: `.github/workflows/maven.yml` builds and tests on every push.
+
+[![Java CI with Maven](https://github.com/Ammmaarrr/event-registration-system/actions/workflows/maven.yml/badge.svg)](https://github.com/Ammmaarrr/event-registration-system/actions/workflows/maven.yml)
